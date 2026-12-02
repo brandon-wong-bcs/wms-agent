@@ -8,7 +8,7 @@ Type a question and press Enter. Type "exit" (or press Ctrl+C) to quit.
 
 import uuid
 
-from groq import APIError
+from openai import APIError
 
 # stream_turn is the same function the Streamlit app uses.
 # Importing it also loads the agent, the tools, and your .env settings.

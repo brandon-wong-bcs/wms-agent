@@ -1,34 +1,10 @@
 import streamlit as st
-from groq import APIError
-from agent.runner import stream_turn, load_receipt_page, receipt_state, get_active_receipt
+from openai import APIError
+from agent.runner import stream_turn
 import uuid
 
 if "thread_id" not in st.session_state:
     st.session_state.thread_id = str(uuid.uuid4())
-
-if "extra_pages" not in st.session_state:
-    st.session_state.extra_pages = []
-
-if "page_error" not in st.session_state:
-    st.session_state.page_error = None
-
-def load_next_page():
-    """Button callback: fetch the next receipt page without the LLM."""
-    ar = get_active_receipt(st.session_state.thread_id)
-    try:
-        result = load_receipt_page(
-            st.session_state.thread_id, ar["receiptNo"], ar["nextSkipCount"]
-        )
-    except Exception as exc:
-        print("Load more failed:", type(exc).__name__, exc, flush=True)
-        st.session_state.page_error = "Could not load the next lines. See the terminal for details."
-        return
-    state = receipt_state(result)
-    if state is None:
-        st.session_state.page_error = result.get("error", "Could not load the next lines.")
-        return
-    st.session_state.page_error = None
-    st.session_state.extra_pages.append(result["items"])
 
 st.title("Warehouse AI Assistant")
 
@@ -60,11 +36,6 @@ prompt = st.chat_input("Ask me about the warehouse...")
 
 
 if prompt:
-
-    # Pages loaded by the button belong to the previous question; clear them
-    st.session_state.extra_pages = []
-    st.session_state.page_error = None
-
     # Save user message
     st.session_state.messages.append({
         "role": "user",
@@ -99,7 +70,7 @@ if prompt:
                     full_response += payload
                     response_placeholder.markdown(full_response + "▌")
         except APIError as exc:
-            print("Groq error details:", exc.body, flush=True)
+            print("OpenAI error details:", exc.body, flush=True)
             response_placeholder.empty()
             reasoning_placeholder.empty()
             st.error("The model couldn't complete its request. See the terminal for error details.")
@@ -117,17 +88,3 @@ if prompt:
         "content": full_response
     })
     st.session_state.reasoning.append(full_reasoning)
-
-
-# Receipt paging panel: pages loaded by the button, and the button itself
-for page in st.session_state.extra_pages:
-    st.dataframe(page, use_container_width=True)
-
-ar = get_active_receipt(st.session_state.thread_id)
-if ar and ar["hasMore"]:
-    st.button(
-        f"Load more lines ({ar['nextSkipCount']} of {ar['totalCount']} loaded)",
-        on_click=load_next_page,
-    )
-if st.session_state.page_error:
-    st.error(st.session_state.page_error)
