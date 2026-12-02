@@ -16,6 +16,7 @@ __pycache__/
 /docs/improvement_plan.md
 /docs/HANDOFF.md
 /docs/progress_*
+CLAUDE.md
 
 # Local token-usage logs
 /logs/
