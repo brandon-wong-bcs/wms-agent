@@ -1,4 +1,4 @@
-"""Generate TOOLS.md from the WMS agent's registered tools."""
+"""Generate TOOLS.md from the tools registered with every WMS agent."""
 
 from pathlib import Path
 import sys
@@ -50,7 +50,10 @@ def main():
     if str(PROJECT_ROOT) not in sys.path:
         sys.path.insert(0, str(PROJECT_ROOT))
 
-    from tools import tools
+    from tools import TOOLS_BY_AGENT
+
+    # Every tool once, across all agents (the shared helpers appear in each list).
+    tools = list({t.name: t for agent_tools in TOOLS_BY_AGENT.values() for t in agent_tools}.values())
 
     output_path = PROJECT_ROOT / "docs/TOOLS.md"
     output_path.write_text(render_tool_docs(tools), encoding="utf-8")

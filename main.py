@@ -1,29 +1,40 @@
 import streamlit as st
 from openai import APIError
 from agent.runner import stream_turn
+from agent.registry import AGENTS, LABELS, DEFAULT_AGENT
 import uuid
 
-if "thread_id" not in st.session_state:
-    st.session_state.thread_id = str(uuid.uuid4())
+# Pick the agent. Each agent keeps its own thread and history, so switching
+# agents never mixes their conversations.
+agent_name = st.sidebar.selectbox(
+    "Assistant",
+    list(AGENTS),
+    index=list(AGENTS).index(DEFAULT_AGENT),
+    format_func=lambda name: LABELS.get(name, name),
+)
+
+if "chats" not in st.session_state:
+    st.session_state.chats = {}
+if agent_name not in st.session_state.chats:
+    st.session_state.chats[agent_name] = {
+        "thread_id": str(uuid.uuid4()),
+        "messages": [],
+        "reasoning": [],
+    }
+chat = st.session_state.chats[agent_name]
 
 st.title("Warehouse AI Assistant")
-
-# Conversation history
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-
-if "reasoning" not in st.session_state:
-    st.session_state.reasoning = []
+st.caption(LABELS.get(agent_name, agent_name))
 
 # Display previous messages
 assistant_index = 0
-for message in st.session_state.messages:
+for message in chat["messages"]:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
         if message["role"] == "assistant":
             reasoning = (
-                st.session_state.reasoning[assistant_index]
-                if assistant_index < len(st.session_state.reasoning)
+                chat["reasoning"][assistant_index]
+                if assistant_index < len(chat["reasoning"])
                 else ""
             )
             if reasoning:
@@ -37,7 +48,7 @@ prompt = st.chat_input("Ask me about the warehouse...")
 
 if prompt:
     # Save user message
-    st.session_state.messages.append({
+    chat["messages"].append({
         "role": "user",
         "content": prompt
     })
@@ -60,8 +71,9 @@ if prompt:
 
         try:
             for kind, payload in stream_turn(
-                st.session_state.thread_id,
+                chat["thread_id"],
                 prompt,
+                agent_name,
             ):
                 if kind == "reasoning":
                     full_reasoning += payload
@@ -83,8 +95,8 @@ if prompt:
 
 
     # Store assistant message in conversation history
-    st.session_state.messages.append({
+    chat["messages"].append({
         "role": "assistant",
         "content": full_response
     })
-    st.session_state.reasoning.append(full_reasoning)
+    chat["reasoning"].append(full_reasoning)

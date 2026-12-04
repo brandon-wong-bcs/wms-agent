@@ -1,4 +1,4 @@
-"""Run one conversation turn against the agent, with no UI dependencies.
+"""Run one conversation turn against an agent, with no UI dependencies.
 
 stream_turn() is a generator that yields (kind, payload) events:
 
@@ -16,7 +16,7 @@ from pathlib import Path
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessageChunk
 
-from agent.wms_agent import agent
+from agent.registry import AGENTS, DEFAULT_AGENT
 
 TOKEN_LOG = Path(__file__).resolve().parents[1] / "logs" / "tokens.jsonl"
 
@@ -24,8 +24,9 @@ TOKEN_LOG = Path(__file__).resolve().parents[1] / "logs" / "tokens.jsonl"
 class TokenLogger(BaseCallbackHandler):
     """Print token usage per LLM call and append it to logs/tokens.jsonl."""
 
-    def __init__(self, thread_id=None):
+    def __init__(self, thread_id=None, agent_name=None):
         self.thread_id = thread_id
+        self.agent_name = agent_name
 
     def on_llm_end(self, response, **kwargs):
         for generations in response.generations:
@@ -39,6 +40,7 @@ class TokenLogger(BaseCallbackHandler):
                 self._write({
                     "time": datetime.datetime.now().isoformat(timespec="seconds"),
                     "thread_id": self.thread_id,
+                    "agent": self.agent_name,
                     "input": input_tok,
                     "output": output_tok,
                     "total": usage.get("total_tokens"),
@@ -53,15 +55,21 @@ class TokenLogger(BaseCallbackHandler):
         except OSError as exc:
             print(f"[token log failed: {exc}]")
 
-def stream_turn(thread_id, text):
-    """Send one user message on a thread and yield events as the agent responds."""
+def stream_turn(thread_id, text, agent_name=DEFAULT_AGENT):
+    """Send one user message on a thread and yield events as the agent responds.
+
+    agent_name picks the agent from agent/registry.py. Give each agent its own
+    thread_id: the agents share one checkpointer, so sharing a thread would
+    mix their histories.
+    """
+    agent = AGENTS[agent_name]
     # The checkpointer already holds earlier turns; send only the new message.
     user_message = {"role": "user", "content": text}
 
     for message, metadata in agent.stream(
         {"messages": [user_message]},
         {
-            "callbacks": [TokenLogger(thread_id)],
+            "callbacks": [TokenLogger(thread_id, agent_name)],
             "configurable": {"thread_id": thread_id},
         },
         stream_mode="messages",
